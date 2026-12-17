@@ -1,0 +1,113 @@
+:root {
+  color-scheme: dark;
+  --background: #14171a;
+  --surface: #1e2327;
+  --line: #79838c;
+  --text: #f1f3f4;
+  --quiet: #b9c1c7;
+  --accent: #f2b134;
+  --accent-text: #1b1503;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+[hidden] { display: none; }
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font: 1.0625rem/1.55 system-ui, "Segoe UI", sans-serif;
+}
+
+main, footer {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem;
+}
+
+h1 { margin: 0; font-size: 2rem; line-height: 1.15; text-wrap: balance; }
+h2 { margin: 0 0 0.75rem; font-size: 1.375rem; line-height: 1.25; }
+h3 { margin: 1.5rem 0 0.25rem; font-size: 1.0625rem; }
+p { margin: 0.5rem 0; }
+ol { margin: 0 0 1.25rem; padding-left: 1.4rem; }
+li + li { margin-top: 0.35rem; }
+
+.intro, footer { color: var(--quiet); }
+section { margin-top: 2.25rem; }
+
+.field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+input {
+  width: 7rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+input[aria-invalid="true"] { border-color: var(--accent); }
+
+button {
+  width: 100%;
+  padding: 0.85rem 1.25rem;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+button:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.5; cursor: default; }
+
+.secondary {
+  width: auto;
+  padding: 0.45rem 0.9rem;
+  border-color: var(--line);
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+}
+
+:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+
+/* Covers the page while the mouse is captured: the cursor is gone, so nothing else can be used. */
+.capture {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-content: safe center;
+  overflow: auto;
+  padding: 1.25rem;
+  background: var(--background);
+  text-align: center;
+}
+
+.capture[hidden] { display: none; }
+.capture-title { font-size: 1.75rem; font-weight: 650; line-height: 1.2; }
+.figure { font-variant-numeric: tabular-nums; font-weight: 700; }
+.capture-hint { color: var(--quiet); }
+.capture .figure { color: var(--accent); }
+
+.notice { color: var(--accent); }
+.notice:empty { margin: 0; }
+
+.sensitivity { margin: 0 0 0.75rem; line-height: 1.1; }
+.sensitivity .label { display: block; color: var(--quiet); }
+.sensitivity .figure { color: var(--accent); font-size: 4.5rem; }
+
+.runs { margin-bottom: 0.75rem; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Measure a mouse's DPI in the browser and get the matching CS2 sensitivity.">
+  <title>CS2 sensitivity from any mouse</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="page.js"></script>
+</head>
+<body>
+  <div id="capture" class="capture" tabindex="-1" hidden>
+    <p id="capture-title" class="capture-title" role="status"></p>
+    <p><span id="counts" class="figure">0</span> counts</p>
+    <p class="capture-hint">The space bar works in place of a click. Esc cancels.</p>
+  </div>
+  <main id="content">
+    <h1>CS2 sensitivity from any mouse</h1>
+    <p class="intro">Slide the mouse a known distance. This page works out its DPI and the sensitivity to type into CS2.</p>
+
+    <noscript>
+      <p class="notice">Measuring needs JavaScript, which is off. If you know the mouse's DPI, divide 800 by it: 400 DPI is 2.00, 800 is 1.00, 1600 is 0.50.</p>
+    </noscript>
+
+    <section aria-labelledby="measure-heading">
+      <h2 id="measure-heading">Measure</h2>
+      <ol>
+        <li>Mark a start and an end on the mouse pad. Three bank cards end to end, long side along the line, make 25.7 cm.</li>
+        <li>Press the button below. The cursor disappears; Esc brings it back.</li>
+        <li>Put the mouse on the start mark and click. Slide slowly to the end in a straight line, without lifting, and click again.</li>
+        <li>Do this three times.</li>
+      </ol>
+      <div class="field">
+        <label for="distance">Distance you slide</label>
+        <span class="with-unit"><input id="distance" type="number" inputmode="decimal" min="5" max="100" step="any" value="25.7" aria-describedby="message"> cm</span>
+      </div>
+      <button id="start" type="button">Start measuring</button>
+      <p id="message" class="notice" role="status"></p>
+    </section>
+
+    <section id="result" aria-labelledby="result-heading" hidden>
+      <h2 id="result-heading">Set this in CS2</h2>
+      <div>
+        <p class="sensitivity"><span class="label">Sensitivity</span> <span id="sensitivity" class="figure"></span></p>
+        <p id="dpi-summary"></p>
+        <p id="too-high" class="notice" hidden>CS2 goes no higher than 8. Raise the mouse's DPI and measure again.</p>
+        <p id="common-setting"></p>
+        <p id="run-advice"></p>
+        <p id="acceleration-warning" class="notice" hidden>This browser did not give raw mouse movement, so Windows pointer settings may have changed this figure. Treat it as a rough guide. Try an up-to-date Chrome or Edge, or go by the mouse's own DPI setting if you can find it.</p>
+      </div>
+      <h3>Runs</h3>
+      <ol id="runs" class="runs"></ol>
+      <button id="clear" type="button" class="secondary">Clear the runs</button>
+      <h3>Check it in the game</h3>
+      <p id="game-check"></p>
+    </section>
+
+    <section aria-labelledby="target-heading">
+      <h2 id="target-heading">Target</h2>
+      <div class="field">
+        <label for="target">eDPI (DPI × sensitivity)</label>
+        <input id="target" type="number" inputmode="numeric" min="100" max="5000" step="any" value="800" aria-describedby="target-message">
+      </div>
+      <p id="target-message" class="notice" role="status"></p>
+      <p>Keep this number the same everywhere and the same hand movement turns you the same amount on every mouse.</p>
+    </section>
+  </main>
+  <footer>
+    <p>No ads, no trackers, nothing saved. The measurement stays in this browser tab.</p>
+  </footer>
+</body>
+</html>
