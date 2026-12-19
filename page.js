@@ -8,6 +8,8 @@ const WAIT_PROMPT = "Waiting for the browser to hand over the mouse";
 const PLACE_PROMPT = "Put the mouse on the start mark, then click";
 const SLIDE_PROMPT = "Slide to the end mark, then click";
 const REFUSED_TEXT = "The browser did not hand over the mouse. Wait two seconds and press the button again.";
+const STOPPED_TEXT = "That run was stopped before the second click, so it was not counted.";
+const NO_ANSWER_TEXT = "The browser has not answered yet. Press the button again in a moment, or reload the page.";
 const SET_ASIDE_TEXT = "The earlier runs were set aside: they were measured with a different kind of mouse movement, and the two are not averaged together.";
 const SCALE_NOTE = "Diagram, not to scale";
 const STALE_SCALE_NOTE = "Diagram of the last valid distance, not to scale";
@@ -16,9 +18,9 @@ const TOO_HIGH_HEADING = "Too high for CS2";
 const NBSP = "\u00a0";
 /** A distance as the page writes it: at most two decimals, so float noise never shows. */
 const cmText = (cm) => String(Math.round(cm * 100) / 100);
-// A refusal announced while the request without the option is out may be the first request's,
-// announced late; the second request has this long to answer before the run ends.
-const RETRY_ANSWER_MS = 1000;
+// A run waiting on a request an earlier run sent, or on the release of the last capture, waits
+// this long at most. A run waiting on its own request waits until the browser answers, or Esc.
+const REQUEST_ANSWER_MS = 3000;
 // The room left under the result figure when a run brings it into view.
 const FIGURE_MARGIN_PX = 16;
 
@@ -63,6 +65,14 @@ let current = null;
 let drawnDistance = Number(distanceInput.value);
 /** The last run counted, while the status line still tells of it; null once it says anything else. */
 let lastCounted = null;
+/**
+ * The one capture request out on this page, or null: {isRaw, viaPromise, isRetry}. It is never
+ * given up: a run started while one is out waits on it, so every answer has one owner, and the
+ * kind of movement a run records is the kind its granted request asked for.
+ */
+let request = null;
+/** True from the page's own release of the capture until the release is announced. */
+let isReleasing = false;
 
 const isCaptured = () => document.pointerLockElement === capture;
 /** Writes a live line only when its words change, so a screen reader does not hear them twice. */
@@ -286,31 +296,33 @@ function drawRunPlot(dpis) {
 // Measuring
 
 /**
- * Captures the mouse and says whether its movement is raw, meaning free of Windows
- * pointer speed and acceleration. A browser that does not know the option ignores it
- * without an error, so the getter notes whether the option was read at all.
+ * Asks the browser for the mouse, as the one request out (see `request`). A browser that does
+ * not know the raw-movement option ignores it without an error, so its getter notes whether it
+ * was read at all; a retry asks without it. The answer comes by the promise where the browser
+ * returns one, and by the capture's events alone where it does not.
  */
-async function captureMouse(run) {
-  let optionWasRead = false;
+function send({ isRetry }) {
+  const record = { isRaw: false, viaPromise: false, isRetry };
+  request = record;
   const options = {
     get unadjustedMovement() {
-      optionWasRead = true;
+      record.isRaw = true;
       return true;
     },
   };
+  let answer;
   try {
-    await capture.requestPointerLock(options);
-    return optionWasRead;
+    answer = isRetry ? capture.requestPointerLock() : capture.requestPointerLock(options);
   } catch (error) {
-    if (error.name !== "NotSupportedError") throw error;
-    if (current !== run) return false; // cancelled while the first request was out: ask no more
-    run.isRetrying = true;
-    await capture.requestPointerLock();
-    return false;
+    refused(record, error);
+    return;
   }
+  if (typeof answer?.then !== "function") return;
+  record.viaPromise = true;
+  answer.then(() => granted(record), (error) => refused(record, error));
 }
 
-async function startRun() {
+function startRun() {
   const distanceCm = readField(distanceInput);
   if (distanceCm === null) {
     writeLive("distance-message", distanceError());
@@ -319,8 +331,7 @@ async function startRun() {
   }
   say("");
   const run = {
-    phase: "waiting", distanceCm, horizontal: 0, vertical: 0, isRaw: false, wasPressed: false,
-    isRetrying: false,
+    phase: "waiting", distanceCm, horizontal: 0, vertical: 0, isRaw: false, wasPressed: false, isGranted: false,
   };
   current = run;
   setPhase("waiting");
@@ -331,18 +342,27 @@ async function startRun() {
   byId("content").inert = true;
   capture.focus();
   startButton.disabled = true; // until this run ends
-  try {
-    const isRaw = await captureMouse(run);
-    if (current !== run) {
-      giveBackLateCapture();
-      return;
-    }
-    run.isRaw = isRaw;
-    if (run.phase === "waiting" && isCaptured()) beginPlacing();
-  } catch (error) {
-    console.error(error);
-    if (current === run) endRun(REFUSED_TEXT); // a run already over is not ended again
+  if (request !== null) {
+    const earlier = request; // the run takes this request's answer, sent by an earlier run
+    limitWait(run, () => request === earlier, NO_ANSWER_TEXT);
+    return;
   }
+  if (isCaptured()) release();
+  if (isReleasing) {
+    // Sent once the release is announced, while the click still counts as the user's.
+    limitWait(run, () => isReleasing && request === null, REFUSED_TEXT);
+    return;
+  }
+  send({ isRetry: false });
+}
+
+/** Ends the run with `text` if, after REQUEST_ANSWER_MS, it is still waiting on the same thing. */
+function limitWait(run, isStillWaiting, text) {
+  setTimeout(() => {
+    if (current !== run || run.phase !== "waiting" || !isStillWaiting()) return;
+    isReleasing = false; // a release never announced must not hold back the next run as well
+    endRun(text);
+  }, REQUEST_ANSWER_MS);
 }
 
 function beginPlacing() {
@@ -350,32 +370,44 @@ function beginPlacing() {
   byId("capture-title").textContent = PLACE_PROMPT;
 }
 
-/**
- * A grant that answers a run already over is given back only when no run is open. Every request
- * on this page asks for the same thing, so a newer run that is waiting takes the capture as its
- * own (see onCaptureChange); releasing it here would strand that run.
- */
-function giveBackLateCapture() {
-  if (isCaptured() && current === null) document.exitPointerLock();
+/** The request out was granted. A run open now is waiting on it: no other request is ever out. */
+function granted(record) {
+  request = null;
+  if (current === null) {
+    release(); // granted after its run was cancelled
+    return;
+  }
+  current.isGranted = true;
+  current.isRaw = record.isRaw;
+  if (isCaptured()) beginPlacing(); // otherwise placed when the capture is announced
+}
+
+/** The request out was refused: a run waiting on it asks again without the option, or ends. */
+function refused(record, error) {
+  request = null;
+  if (current === null) return; // its run was cancelled; nothing waits on it
+  if (error.name === "NotSupportedError" && !record.isRetry) {
+    send({ isRetry: true });
+    return;
+  }
+  console.error(error);
+  endRun(REFUSED_TEXT);
 }
 
 /**
- * Some browsers refuse only by this event, with no promise or one that never settles. It is
- * handled a task later: a browser that rejects the request for raw movement may announce that
- * refusal here too, after the request without the option has already been made. That second
- * request then answers by its own promise; if it has not answered within RETRY_ANSWER_MS, the
- * refusal is taken to be its own and the run ends.
+ * Only a browser that returns no promise refuses by this event alone, and then it can only be the
+ * one request out. Where there is a promise, it decides: browsers may deliver this event before
+ * or after settling it, or not at all.
  */
 function onCaptureError() {
-  const run = current;
-  if (run === null) return;
-  const endIfStillWaiting = () => {
-    if (current === run && run.phase === "waiting") endRun(REFUSED_TEXT);
-  };
-  setTimeout(() => {
-    if (run.isRetrying) setTimeout(endIfStillWaiting, RETRY_ANSWER_MS);
-    else endIfStillWaiting();
-  }, 0);
+  if (request !== null && !request.viaPromise) refused(request, new Error("pointerlockerror"));
+}
+
+/** Gives the capture back; the release is announced a moment later (see onCaptureChange). */
+function release() {
+  if (!document.pointerLockElement) return; // nothing held: no release will be announced
+  isReleasing = true;
+  document.exitPointerLock();
 }
 
 /** Closes the capture screen. The run is over, whether it was counted or not. */
@@ -386,7 +418,7 @@ function endRun(text) {
   startButton.disabled = false;
   if (!startButton.hidden) startButton.focus();
   say(text);
-  if (document.pointerLockElement) document.exitPointerLock();
+  release();
 }
 
 function addMovement(event) {
@@ -456,12 +488,20 @@ function announceFigure() {
 }
 
 function onCaptureChange() {
-  if (isCaptured() && current === null) {
-    document.exitPointerLock(); // granted after the run was cancelled
-  } else if (isCaptured() && current.phase === "waiting") {
-    beginPlacing(); // whichever request was granted: each asks for the same capture, with the same option
-  } else if (!isCaptured() && current !== null && current.phase !== "waiting") {
-    endRun("That run was stopped before the second click, so it was not counted.");
+  if (!isCaptured()) {
+    isReleasing = false;
+    if (current === null) return;
+    if (current.phase !== "waiting") endRun(STOPPED_TEXT);
+    else if (!current.isGranted && request === null) send({ isRetry: false }); // the release it waited for
+    return;
+  }
+  if (request !== null && !request.viaPromise) {
+    granted(request); // a browser without the promise announces its grant by this event alone
+  } else if (current === null) {
+    release(); // granted after the run was cancelled
+  } else if (current.phase === "waiting") {
+    if (current.isGranted) beginPlacing();
+    else if (request === null) release(); // a capture no request accounts for; the run's request follows the release
   }
 }
 

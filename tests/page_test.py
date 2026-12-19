@@ -12,7 +12,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import GLib, Gtk, WebKit2  # noqa: E402
 
-TIMEOUT_MS = 30_000
+TIMEOUT_MS = 60_000
 TESTS = Path(__file__).parent
 
 
