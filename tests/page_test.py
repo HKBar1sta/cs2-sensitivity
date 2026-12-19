@@ -25,7 +25,8 @@ class PageTest:
             (TESTS / "fake-mouse.js").read_text(),
             WebKit2.UserContentInjectedFrames.TOP_FRAME,
             WebKit2.UserScriptInjectionTime.START, None, None))
-        self.view = WebKit2.WebView.new_with_user_content_manager(content)
+        # Ephemeral: a disk cache kept between runs once served the page's old scripts to this check.
+        self.view = WebKit2.WebView(user_content_manager=content, is_ephemeral=True)
         # An off-screen window has no OpenGL, and WebKit stops with an error if it looks for it.
         self.view.get_settings().set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         window = Gtk.OffscreenWindow()

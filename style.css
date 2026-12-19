@@ -1,113 +1,417 @@
+/*
+ * The written design, condensed from DESIGN.md ("The pad, ruled"; its last section wins).
+ *
+ * World: the page is a cloth mouse pad seen from above, with the marks for the measurement
+ *   printed on it in white. The ruler diagram (labelled only "0" and the distance, "Diagram,
+ *   not to scale") and, at 25.7 cm, three bank cards end to end are the one memorable thing.
+ * Colours, each with one job, and no others:
+ *   --cloth       #7A1F2B  the pad, ground of every screen; text on white controls
+ *   --print       #FFFFFF  print on the pad: text, ruler, card outlines, the action's and the
+ *                          fields' fill, the focus ring (10.2 : 1 against the cloth, both ways)
+ *   --print-quiet #F2CDD2  quiet text: intro, hints, labels, footer; the stitched edge (7.0 : 1)
+ *   Warnings are told by shape and words: a 2 px white outline with "!" in a circle.
+ * Type: Schibsted Grotesk only (variable 400–900, served from fonts/), fallback Arial fitted
+ *   with size-adjust. Sizes (rem / line height): body 1.0625 / 1.5; small 1; h3 1.1875 / 1.25;
+ *   h2 1.375 / 1.25; h1 2 on a phone, 2.5 on a desktop, 3 in a large, tall window / 1.1; capture
+ *   prompt 2 / 1.2; count 3 / 1; result 4.5 on a phone, 6 on a desktop / 1; the drawing's
+ *   figure, its distance, a tenth of the drawing's width from 2.5 to 5 rem (4 in a 40 rem page),
+ *   its unit 1.375. Weights: 400 text, 650 headings and buttons, 850 the result, the count and
+ *   the drawing's figure. Tabular figures for the count and the runs only: this face's
+ *   tabular full stop is a whole figure wide, which split "1.00" into "1 . 00".
+ * Space: one scale, base 0.5 rem: --s1 0.5, --s2 1, --s3 1.5, --s4 2.5, --s5 4. Prose at most
+ *   38 rem; the page and its drawing up to 40 rem, so Start stays on a laptop's first screen
+ *   (1346 × 768), and 48 rem in a window at least 90 rem wide and 52 rem tall; the capture
+ *   screen's ruler up to 64 rem. The drawing's lines: the ruler's outline 4 px (3 below a
+ *   48 rem window), its 0 and end marks 5 (4), the cards 3.
+ * Corners: the pad's stitched edge (2 px dashed, inset --s1, 12 px corner); 4 px on controls
+ *   and panels; nothing else rounded.
+ * Movement: the ruler's ticks appear in turn by opacity (under 700 ms, ease-out), then the
+ *   cards; a new result arrives by opacity and a scale from 0.96 in 250 ms; outline to solid is
+ *   a 200 ms opacity cross-fade; the button presses to 0.97 in 100 ms. Only transform and
+ *   opacity animate. Reduced motion: everything appears whole; the press stays, as a colour.
+ */
+
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Arial's metrics stretched to Schibsted Grotesk's (measured in WebKit: 47.00 against 45.41
+   per 100 px of this page's prose; ascent 0.98 em, descent 0.26 em), so the swap barely reflows. */
+@font-face {
+  font-family: "Schibsted Grotesk fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans"), local("LiberationSans-Regular");
+  size-adjust: 103.5%;
+  ascent-override: 94.7%;
+  descent-override: 25.1%;
+  line-gap-override: 0%;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
-  --background: #14171a;
-  --surface: #1e2327;
-  --line: #79838c;
-  --text: #f1f3f4;
-  --quiet: #b9c1c7;
-  --accent: #f2b134;
-  --accent-text: #1b1503;
+  --cloth: #7A1F2B;
+  --print: #FFFFFF;
+  --print-quiet: #F2CDD2;
+
+  --s1: 0.5rem;
+  --s2: 1rem;
+  --s3: 1.5rem;
+  --s4: 2.5rem;
+  --s5: 4rem;
+
+  --face: "Schibsted Grotesk", "Schibsted Grotesk fallback", system-ui, sans-serif;
+  --corner: 4px;
+  --pad-corner: 12px;
+  --prose: 38rem;
+  --drawing: 64rem; /* the capture screen's ruler */
+  --page-drawing: 40rem; /* the page's drawing, and so the page */
+  --edge: calc(var(--s1) + var(--s2)); /* the stitched edge's inset plus the margin inside it */
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 
-[hidden] { display: none; }
+/* Two selectors' weight, so that `hidden` wins over every display rule below. */
+:root [hidden] { display: none; }
+
+html { background: var(--cloth); }
 
 body {
+  position: relative;
+  min-height: 100vh;
   margin: 0;
-  background: var(--background);
-  color: var(--text);
-  font: 1.0625rem/1.55 system-ui, "Segoe UI", sans-serif;
+  padding: calc(var(--s1) + var(--s4)) var(--edge) calc(var(--s1) + var(--s3));
+  color: var(--print);
+  font: 400 1.0625rem/1.5 var(--face);
 }
 
-main, footer {
-  max-width: 40rem;
+/* The stitched edge of the pad, round the whole page. */
+body::before,
+.capture::before {
+  content: "";
+  position: absolute;
+  inset: var(--s1);
+  border: 2px dashed var(--print-quiet);
+  border-radius: var(--pad-corner);
+  pointer-events: none;
+}
+
+.pad, .footer {
+  max-width: var(--page-drawing);
   margin: 0 auto;
-  padding: 1.5rem 1.25rem;
 }
 
-h1 { margin: 0; font-size: 2rem; line-height: 1.15; text-wrap: balance; }
-h2 { margin: 0 0 0.75rem; font-size: 1.375rem; line-height: 1.25; }
-h3 { margin: 1.5rem 0 0.25rem; font-size: 1.0625rem; }
-p { margin: 0.5rem 0; }
-ol { margin: 0 0 1.25rem; padding-left: 1.4rem; }
-li + li { margin-top: 0.35rem; }
+.pad { container-type: inline-size; }
 
-.intro, footer { color: var(--quiet); }
-section { margin-top: 2.25rem; }
+h1, h2, h3 { font-weight: 650; text-wrap: balance; }
+h1 { margin: 0 0 var(--s2); font-size: 2rem; line-height: 1.1; }
+h2 { margin: 0 0 var(--s2); font-size: 1.375rem; line-height: 1.25; }
+h3 { margin: var(--s4) 0 var(--s1); font-size: 1.1875rem; line-height: 1.25; }
+p { margin: 0 0 var(--s2); text-wrap: pretty; }
+li { text-wrap: pretty; }
 
-.field {
+.intro, .fields, .action, .steps, .result, .footer p { max-width: var(--prose); }
+
+.intro { color: var(--print-quiet); }
+/* The one link: the maker's repository. Underlined, in the colour of the text around it. */
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.15em; }
+a:hover { color: var(--print); text-decoration-thickness: 2px; }
+.opening .intro:last-child { margin-bottom: 0; }
+
+/* The drawing */
+
+.drawing { margin: var(--s3) 0 0; }
+/* Until page.js draws it, the diagram's height is held, so nothing below jumps when it appears:
+   at 25.7 cm page.js draws it 66.92 px, plus 0.72 of its figure's size (a tenth of its width,
+   from 2.5 to 5 rem), plus 21.01% of its width tall (cards 5.4 / 25.7 of the ruler's length,
+   the ruler 36 px shorter than the drawing). */
+.drawing .ruler-drawing:not([viewBox]) { height: calc(66.92px + 0.72 * clamp(2.5rem, 10cqw, 5rem) + 21.01cqw); } /* the pad is the drawing's width */
+.ruler-drawing { display: block; width: 100%; overflow: visible; }
+/* A stale drawing dims its lines only; its words stay at full strength, and the caption says why. */
+.drawing :is(.ruler-body, .tick, .card, .chip) { transition: opacity 200ms ease-out; }
+.drawing.is-stale :is(.ruler-body, .tick, .card, .chip) { opacity: 0.35; }
+/* Two notes: on two lines, and from 48 rem on one, set apart by a short rule like a tick. */
+.drawing-note {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1rem;
+  flex-direction: column;
+  gap: 0 var(--s2);
+  margin-top: var(--s1);
+  color: var(--print-quiet);
+  font-size: 1rem;
 }
+
+.ruler-body { fill: none; stroke: var(--print); stroke-width: 3; }
+.tick { stroke: var(--print); stroke-width: 2; }
+.tick-five { stroke-width: 3; }
+.tick-mark { stroke-width: 4; }
+.ruler-label { fill: var(--print); font-size: 1rem; font-weight: 650; }
+/* The drawing's one large figure, the distance; page.js sets its size (4 rem, 2.5 on a phone). */
+.ruler-figure { fill: var(--print); font-weight: 850; }
+.ruler-unit { font-size: 1.375rem; font-weight: 650; }
+.card { fill: none; stroke: var(--print); stroke-width: 3; }
+.chip { fill: none; stroke: var(--print-quiet); stroke-width: 2; }
+.start-dot { fill: var(--cloth); stroke: var(--print); stroke-width: 3; opacity: 0; }
+.end-target { opacity: 0; }
+.end-target-ring { fill: none; stroke: var(--print); stroke-width: 3; }
+.end-target-centre { fill: var(--print); }
+
+/* Fields: the distance and the target. On a phone each label sits above its field; from 40 rem
+   the labels make one column and the fields the next. */
+
+.fields {
+  display: grid;
+  justify-items: start;
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  margin-top: var(--s3);
+}
+
+.fields label ~ label { margin-top: var(--s1); }
+
+.fields .field-error, .field-hint { grid-column: 1 / -1; }
+.field-hint { margin: 0; color: var(--print-quiet); font-size: 1rem; }
+
+label { color: var(--print-quiet); font-size: 1rem; }
+.with-unit { display: inline-flex; align-items: center; gap: var(--s2); } /* room for the field's 6 px ring */
 
 input {
   width: 7rem;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
+  min-height: 2.75rem;
+  padding: var(--s1) var(--s2);
+  border: 0;
+  border-radius: var(--corner);
+  background: var(--print);
+  color: var(--cloth);
+  color-scheme: light; /* the number spinners are drawn for a light field */
   font: inherit;
-  font-variant-numeric: tabular-nums;
+  font-weight: 650;
 }
 
-input[aria-invalid="true"] { border-color: var(--accent); }
+input:hover { box-shadow: inset 0 0 0 2px var(--cloth); }
+input[aria-invalid="true"] { outline: 2px dashed var(--print); outline-offset: 3px; }
+input:focus-visible { outline: 3px solid var(--print); outline-offset: 3px; }
+
+.field-error { margin: 0; font-weight: 650; }
+/* An empty live line leaves the flow but stays in the accessibility tree, so its first words are
+   announced; display: none would take it out. */
+.field-error:empty, .message:empty { position: absolute; margin: 0; }
+.field-error:empty::before { content: none; }
+.field-error::before,
+.warning::before {
+  content: "!";
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--print);
+  border-radius: 50%;
+  font-weight: 850;
+  line-height: 1;
+}
+.field-error::before { margin-right: var(--s1); font-size: 1rem; }
+
+/* The one action, and the panels that take its place */
+
+.action { min-height: 3.25rem; margin-top: var(--s3); } /* held for Start, shown by page.js */
 
 button {
-  width: 100%;
-  padding: 0.85rem 1.25rem;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-text);
+  min-height: 2.75rem;
+  border-radius: var(--corner);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
+  transition: transform 100ms ease-out;
 }
 
-button:hover { filter: brightness(1.08); }
-button:disabled { opacity: 0.5; cursor: default; }
+button:active { transform: scale(0.97); }
+button:disabled { opacity: 0.5; cursor: default; transform: none; }
+
+.start {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: var(--s1) var(--s4);
+  border: 0;
+  background: var(--print);
+  color: var(--cloth);
+}
+
+.start:hover:not(:disabled) { box-shadow: inset 0 0 0 3px var(--cloth); }
 
 .secondary {
-  width: auto;
-  padding: 0.45rem 0.9rem;
-  border-color: var(--line);
+  padding: var(--s1) var(--s2);
+  border: 2px solid var(--print);
   background: transparent;
-  color: var(--text);
-  font-weight: 500;
+  color: var(--print);
 }
 
-:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+.secondary:hover { box-shadow: inset 0 0 0 2px var(--print); }
 
-/* Covers the page while the mouse is captured: the cursor is gone, so nothing else can be used. */
+:focus-visible { outline: 3px solid var(--print); outline-offset: 3px; }
+
+.warning {
+  position: relative;
+  margin: var(--s2) 0;
+  padding: var(--s2) var(--s2) var(--s1) calc(var(--s2) + 1.5rem + var(--s2));
+  border: 2px solid var(--print);
+  border-radius: var(--corner);
+}
+
+.warning::before {
+  position: absolute;
+  top: var(--s2);
+  left: var(--s2);
+  font-size: 1rem;
+}
+
+.warning p { margin-bottom: var(--s1); }
+
+.message { margin: var(--s2) 0 0; }
+
+/* The steps */
+
+.steps { margin-top: var(--s5); }
+.steps ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.steps ol > li { position: relative; padding-left: var(--s3); counter-increment: step; }
+.steps ol > li::before { content: counter(step); position: absolute; left: 0; font-weight: 850; }
+/* On a phone the nested bullets hang in the numbers' gutter, so their lines are as long as the
+   steps'; from 40 rem they are indented. */
+.steps ul { margin: var(--s1) 0 0; padding-left: 0; }
+.steps li + li { margin-top: var(--s1); }
+.steps ul > li::marker { color: var(--print-quiet); }
+
+/* The result */
+
+.result { margin-top: var(--s4); } /* the answer to Start, kept close to it */
+.sensitivity { margin: 0 0 var(--s2); }
+.sensitivity .label { display: block; margin-bottom: var(--s1); color: var(--print-quiet); font-size: 1rem; }
+.figure-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); }
+
+/* Drawn in outline while provisional, solid once settled; one text element, so it is read once,
+   with its own glyphs unseen and two copies for the eye laid over them, cross-faded. The face's
+   figures are built of overlapping shapes, so a bare stroke would outline the overlaps inside
+   them too: the outline's stroke is painted first, twice the outline's width, and a fill in the
+   cloth's colour covers its inner half and every inner line. The solid copy has no stroke, so its
+   counters stay open; it is 2 px a side lighter than the outline's edge. The figures are spaced a
+   little, so that one's outline does not run into the next. */
+.result-figure {
+  position: relative;
+  display: inline-block;
+  color: transparent;
+  font-size: min(4.5rem, 28cqi); /* the cap keeps "44.44" inside a 320 px screen at a large reader's font */
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: 0.05em;
+}
+
+.result-figure::before,
+.result-figure::after {
+  content: attr(data-figure);
+  content: attr(data-figure) / "";
+  position: absolute;
+  inset: 0;
+  transition: opacity 200ms ease-out;
+}
+
+.result-figure::before {
+  color: var(--cloth);
+  -webkit-text-stroke: 4px var(--print);
+  paint-order: stroke fill;
+}
+
+.result-figure::after { color: var(--print); opacity: 0; }
+.result-figure.is-settled::before { opacity: 0; }
+.result-figure.is-settled::after { opacity: 1; }
+
+.provisional { color: var(--print-quiet); font-weight: 650; }
+
+.run-plot { display: block; width: 100%; margin: var(--s1) 0; overflow: visible; }
+.plot-note { color: var(--print-quiet); font-size: 1rem; }
+.plot-axis { stroke: var(--print-quiet); stroke-width: 2; }
+.plot-band { fill: none; stroke: var(--print); stroke-width: 2; }
+.plot-mark, .plot-arrow { fill: var(--print); }
+.plot-label { fill: var(--print-quiet); font-size: 1rem; font-variant-numeric: tabular-nums; }
+
+/* Tabular figures line the runs up; numbered as the steps are, the numbers in default figures. */
+.runs { margin: 0 0 var(--s2); padding: 0; list-style: none; counter-reset: run; font-variant-numeric: tabular-nums; }
+.runs > li { position: relative; padding-left: var(--s3); counter-increment: run; }
+.runs > li::before { content: counter(run); position: absolute; left: 0; font-weight: 850; font-variant-numeric: normal; }
+
+/* The footer */
+
+.footer { margin-top: var(--s5); color: var(--print-quiet); font-size: 1rem; }
+.footer p { margin: 0; }
+
+/* The capture screen: the cursor is gone, so nothing else can be used. */
+
 .capture {
   position: fixed;
   inset: 0;
   z-index: 1;
-  display: grid;
-  place-content: safe center;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  gap: var(--s3);
   overflow: auto;
-  padding: 1.25rem;
-  background: var(--background);
+  padding: var(--s4) var(--edge);
+  background: var(--cloth);
   text-align: center;
 }
 
 .capture[hidden] { display: none; }
-.capture-title { font-size: 1.75rem; font-weight: 650; line-height: 1.2; }
-.figure { font-variant-numeric: tabular-nums; font-weight: 700; }
-.capture-hint { color: var(--quiet); }
-.capture .figure { color: var(--accent); }
+.capture-title { display: grid; max-width: var(--prose); margin: 0; font-size: 2rem; font-weight: 650; line-height: 1.2; text-wrap: balance; }
+/* Every wording of the prompt is laid in the same place, all but the live one unseen, so the
+   prompt keeps the height of the longest and the ruler under it does not move between phases. */
+.capture-title > span { grid-area: 1 / 1; align-self: end; } /* a shorter wording sits by the ruler */
+.prompt-room { visibility: hidden; }
+.capture-ruler { max-width: var(--drawing); }
+.capture-count { margin: 0; }
+.count-figure { display: block; font-size: 3rem; font-weight: 850; line-height: 1; font-variant-numeric: tabular-nums; }
+.capture-hint { max-width: var(--prose); margin: 0; color: var(--print-quiet); font-size: 1rem; }
 
-.notice { color: var(--accent); }
-.notice:empty { margin: 0; }
+.capture[data-phase="placing"] .start-dot { opacity: 1; }
+.capture[data-phase="sliding"] .start-dot { opacity: 1; fill: var(--print); }
+.capture[data-phase="sliding"] .end-target { opacity: 1; }
 
-.sensitivity { margin: 0 0 0.75rem; line-height: 1.1; }
-.sensitivity .label { display: block; color: var(--quiet); }
-.sensitivity .figure { color: var(--accent); font-size: 4.5rem; }
+/* Wider screens */
 
-.runs { margin-bottom: 0.75rem; font-variant-numeric: tabular-nums; }
+@media (min-width: 40rem) {
+  body { padding-left: calc(var(--s1) + var(--s4)); padding-right: calc(var(--s1) + var(--s4)); }
+  .start { width: auto; }
+  .steps ul { padding-left: var(--s3); }
+  .fields { grid-template-columns: max-content minmax(0, 1fr); } /* the hint wraps in the column */
+  .fields label ~ label { margin-top: 0; }
+}
+
+@media (min-width: 48rem) {
+  body { padding-top: calc(var(--s1) + var(--s3)); } /* room for the drawing's figure on a laptop's first screen */
+  .drawing-note { flex-direction: row; }
+  .card-note:not([hidden]) + .scale-note { padding-left: var(--s2); border-left: 2px solid var(--print-quiet); }
+  h1 { font-size: 2.5rem; }
+  .ruler-body { stroke-width: 4; }
+  .tick-mark { stroke-width: 5; }
+  .result-figure { font-size: min(6rem, 28cqi); }
+}
+
+/* A large, tall window: the page, and so the drawing, widens to 48 rem; the prose stays 38 rem.
+   Not on a laptop's shorter screen, where Start has to stay on the first screen. */
+@media (min-width: 90rem) and (min-height: 52rem) {
+  :root { --page-drawing: 48rem; }
+  body { padding-top: calc(var(--s1) + var(--s4)); }
+  h1 { font-size: 3rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button { transition: none; }
+  button:active { transform: none; }
+  .start:active { background: var(--print-quiet); }
+  .secondary:active { background: var(--print); color: var(--cloth); }
+  .result-figure::before, .result-figure::after, .drawing :is(.ruler-body, .tick, .card, .chip) { transition: none; }
+}
+
+/* Without JavaScript nothing draws the diagram or measures, so none of it is shown. Last, so it
+   wins over the display rules above. */
+@media (scripting: none) { .drawing, .fields, .steps { display: none; } }

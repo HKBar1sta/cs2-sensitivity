@@ -7,3 +7,5 @@ You slide the mouse a known distance three times; the page counts the movement t
 - `index.html`, `style.css`, `page.js`: the page
 - `sensitivity.js`: the arithmetic
 - `tests/check.sh`: the check. It needs Node and Python with WebKitGTK 4.1, and simulates the mouse; real mouse capture has to be tried by hand.
+- `tests/shots.sh`: pictures of every state of the page at four widths, with their overflow figures, into `shots/`. Slow, so not part of the check.
+- `fonts/`: Schibsted Grotesk (WOFF2, Latin), under the SIL Open Font License 1.1 in `fonts/OFL.txt`.

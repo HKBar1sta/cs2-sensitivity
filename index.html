@@ -3,80 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Measure a mouse's DPI in the browser and get the matching CS2 sensitivity.">
+  <meta name="description" content="Measure a mouse’s DPI in the browser and get the matching CS2 sensitivity.">
   <title>CS2 sensitivity from any mouse</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%237A1F2B'/%3E%3Cpath d='M8 7v18M16 7v11M24 7v18' stroke='%23FFFFFF' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/schibsted-grotesk-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="page.js"></script>
 </head>
 <body>
-  <div id="capture" class="capture" tabindex="-1" hidden>
-    <p id="capture-title" class="capture-title" role="status"></p>
-    <p><span id="counts" class="figure">0</span> counts</p>
+  <div id="capture" class="capture" tabindex="-1" data-phase="waiting" role="dialog" aria-modal="true" aria-labelledby="capture-title" hidden>
+    <p class="capture-title"><span id="capture-title" role="status"></span></p>
+    <svg id="capture-ruler" class="ruler-drawing capture-ruler" aria-hidden="true"></svg>
+    <p class="capture-count"><span id="counts" class="count-figure">0</span> counts</p>
     <p class="capture-hint">The space bar works in place of a click. Esc cancels.</p>
   </div>
-  <main id="content">
-    <h1>CS2 sensitivity from any mouse</h1>
-    <p class="intro">Slide the mouse a known distance. This page works out its DPI and the sensitivity to type into CS2.</p>
+  <main id="content" class="pad">
+    <header class="opening">
+      <h1>CS2 sensitivity from any mouse</h1>
+      <p class="intro">Slide the mouse a known distance. This page works out its DPI and the sensitivity to type into CS2.</p>
+      <p class="intro">No ads, no trackers, nothing saved. Made by <a href="https://github.com/HKBar1sta/cs2-sensitivity">HKBar1sta on GitHub</a>.</p>
+    </header>
 
-    <noscript>
-      <p class="notice">Measuring needs JavaScript, which is off. If you know the mouse's DPI, divide 800 by it: 400 DPI is 2.00, 800 is 1.00, 1600 is 0.50.</p>
-    </noscript>
+    <figure id="drawing" class="drawing">
+      <svg id="ruler" class="ruler-drawing" role="img" aria-label="A ruler from 0 to 25.7 cm, with three bank cards end to end under it"></svg>
+      <figcaption class="drawing-note"><span id="card-note" class="card-note">Three bank cards end to end</span> <span id="scale-note" class="scale-note">Diagram, not to scale</span></figcaption>
+    </figure>
 
-    <section aria-labelledby="measure-heading">
-      <h2 id="measure-heading">Measure</h2>
-      <ol>
-        <li>Mark a start and an end on the mouse pad. Any one of these makes about 25.7 cm:
-          <ul>
-            <li>Three bank cards (or ID cards of that size), long sides end to end.</li>
-            <li>A full-size US-layout keyboard, from the left edge of Tab to the left edge of the backslash (\) key on the same row.</li>
-            <li>An A4 sheet folded so that its short edges meet: the short side it has now, plus the short sides of two bank cards, in one line.</li>
-            <li>The long side of a Japanese (JIS) B5 sheet. ISO B5 is shorter, 25 cm.</li>
-          </ul>
-        </li>
-        <li>Press the button below. The cursor disappears; Esc brings it back.</li>
-        <li>Put the mouse on the start mark and click. Slide slowly to the end in a straight line, without lifting, and click again.</li>
-        <li>Do this three times.</li>
-      </ol>
-      <div class="field">
-        <label for="distance">Distance you slide</label>
-        <span class="with-unit"><input id="distance" type="number" inputmode="decimal" min="5" max="100" step="any" value="25.7" aria-describedby="message"> cm</span>
+    <div id="fields" class="fields">
+      <label for="distance">Distance you slide</label>
+      <span class="with-unit"><input id="distance" type="number" inputmode="decimal" min="5" max="100" step="any" value="25.7" autocomplete="off" aria-describedby="distance-unit distance-message"> <span id="distance-unit">cm</span></span>
+      <p id="distance-message" class="field-error" role="status"></p>
+      <label for="target">Target eDPI (DPI × sensitivity)</label>
+      <input id="target" type="number" inputmode="numeric" min="100" max="5000" step="any" value="800" autocomplete="off" aria-describedby="target-message target-hint">
+      <p id="target-message" class="field-error" role="status"></p>
+      <p id="target-hint" class="field-hint">Keep this number the same everywhere and the same hand movement turns you the same amount on every mouse.</p>
+    </div>
+
+    <div class="action">
+      <button id="start" type="button" class="start" hidden>Start measuring</button>
+      <div id="cannot-measure" class="warning" hidden>
+        <p>Open this page on a computer with a mouse: this browser cannot measure one.</p>
+        <p>If you know the mouse’s DPI, divide 800, this page’s default target eDPI, by it: 400&nbsp;DPI is 2.00, 800 is 1.00, 1600 is 0.50.</p>
       </div>
-      <button id="start" type="button">Start measuring</button>
-      <p id="message" class="notice" role="status"></p>
-    </section>
+      <noscript>
+        <div class="warning">
+          <p>Measuring needs JavaScript, which is off. If you know the mouse’s DPI, divide 800, this page’s default target eDPI, by it: 400&nbsp;DPI is 2.00, 800 is 1.00, 1600 is 0.50.</p>
+        </div>
+      </noscript>
+      <p id="message" class="message" role="status"></p>
+    </div>
 
-    <section id="result" aria-labelledby="result-heading" hidden>
+    <section id="result" class="result" aria-labelledby="result-heading" hidden>
       <h2 id="result-heading">Set this in CS2</h2>
-      <div>
-        <p class="sensitivity"><span class="label">Sensitivity</span> <span id="sensitivity" class="figure"></span></p>
-        <p id="dpi-summary"></p>
-        <p id="too-high" class="notice" hidden>CS2 goes no higher than 8. Raise the mouse's DPI and measure again.</p>
-        <p id="common-setting"></p>
-        <p id="run-advice"></p>
-        <p id="acceleration-warning" class="notice" hidden>This browser did not give raw mouse movement, so Windows pointer settings may have changed this figure. Treat it as a rough guide. Try an up-to-date Chrome or Edge, or go by the mouse's own DPI setting if you can find it.</p>
-      </div>
+      <p class="sensitivity">
+        <span class="label">Sensitivity</span>
+        <span id="figure-row" class="figure-row"><span id="sensitivity" class="result-figure"></span> <span id="provisional" class="provisional" hidden>provisional</span></span>
+      </p>
+      <p id="dpi-summary"></p>
+      <div id="too-high" class="warning" hidden><p>CS2 goes no higher than&nbsp;8. Raise the mouse’s DPI, clear the runs, and measure again.</p></div>
+      <p id="common-setting"></p>
+      <div id="run-advice"><p id="run-advice-text"></p></div>
+      <div id="acceleration-warning" class="warning" hidden><p>This browser did not give raw mouse movement, so Windows pointer settings may have changed this figure. Treat it as a rough guide. Try an up-to-date Chrome or Edge, or go by the mouse’s own DPI setting if you can find it.</p></div>
       <h3>Runs</h3>
-      <ol id="runs" class="runs"></ol>
+      <svg id="run-plot" class="run-plot" aria-hidden="true"></svg>
+      <p id="plot-note" class="plot-note">Each mark is one run. They repeat well when all of them fit in the box, 3% of the average wide.</p>
+      <ol id="runs" class="runs" role="list"></ol>
       <button id="clear" type="button" class="secondary">Clear the runs</button>
       <h3>Check it in the game</h3>
       <p id="game-check"></p>
     </section>
 
-    <section aria-labelledby="target-heading">
-      <h2 id="target-heading">Target</h2>
-      <div class="field">
-        <label for="target">eDPI (DPI × sensitivity)</label>
-        <input id="target" type="number" inputmode="numeric" min="100" max="5000" step="any" value="800" aria-describedby="target-message">
-      </div>
-      <p id="target-message" class="notice" role="status"></p>
-      <p>Keep this number the same everywhere and the same hand movement turns you the same amount on every mouse.</p>
+    <section id="steps" class="steps" aria-labelledby="measure-heading">
+      <h2 id="measure-heading">Measure</h2>
+      <ol role="list">
+        <li>Mark a start and an end on the mouse pad. Any one of these makes about 25.7&nbsp;cm:
+          <ul>
+            <li>Three bank cards (or ID cards of that size), long sides end to end.</li>
+            <li>A full-size US-layout keyboard, from the left edge of Tab to the left edge of the backslash (\) key on the same row.</li>
+            <li>An A4 sheet folded so that its short edges meet: the short side it has now, plus the short sides of two bank cards, in one line.</li>
+            <li>The long side of a Japanese (JIS) B5 sheet. ISO B5 is shorter, 25&nbsp;cm.</li>
+          </ul>
+        </li>
+        <li>Press Start measuring. The cursor disappears; Esc brings it back.</li>
+        <li>Put the mouse on the start mark and click. Slide slowly to the end in a straight line, without lifting, and click again.</li>
+        <li>Do this three times.</li>
+      </ol>
     </section>
   </main>
-  <footer>
-    <p>No ads, no trackers, nothing saved. The measurement stays in this browser tab.</p>
+  <footer class="footer">
+    <p>The measurement stays in this browser tab.</p>
   </footer>
 </body>
 </html>
