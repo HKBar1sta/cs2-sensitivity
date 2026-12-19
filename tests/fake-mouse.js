@@ -19,6 +19,8 @@ window.fakeMouse = {
   events: false,
   lockedElement: null,
   delayUnlock: false,
+  /** How many times the page has asked to give the capture back. */
+  exits: 0,
   /** Every request made, in order: whether it asked for raw movement, and, when held, its answers. */
   requests: [],
   setLock(element) {
@@ -73,6 +75,7 @@ Element.prototype.requestPointerLock = function (options) {
   return answer;
 };
 Document.prototype.exitPointerLock = () => {
+  fakeMouse.exits += 1;
   if (fakeMouse.lockedElement === null || fakeMouse.delayUnlock) return; // the draft: nothing held, nothing to do
   setTimeout(() => fakeMouse.setLock(null), 0);
 };

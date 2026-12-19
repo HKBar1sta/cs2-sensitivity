@@ -9,7 +9,7 @@ const PLACE_PROMPT = "Put the mouse on the start mark, then click";
 const SLIDE_PROMPT = "Slide to the end mark, then click";
 const REFUSED_TEXT = "The browser did not hand over the mouse. Wait two seconds and press the button again.";
 const STOPPED_TEXT = "That run was stopped before the second click, so it was not counted.";
-const NO_ANSWER_TEXT = "The browser has not answered yet. Press the button again in a moment, or reload the page.";
+const NO_ANSWER_TEXT = "The browser has not answered yet. Press Start measuring again in a moment, or reload the page.";
 const SET_ASIDE_TEXT = "The earlier runs were set aside: they were measured with a different kind of mouse movement, and the two are not averaged together.";
 const SCALE_NOTE = "Diagram, not to scale";
 const STALE_SCALE_NOTE = "Diagram of the last valid distance, not to scale";
@@ -366,6 +366,7 @@ function limitWait(run, isStillWaiting, text) {
 }
 
 function beginPlacing() {
+  current.wasPressed = false; // a press under an earlier capture is not this run's first click
   setPhase("placing");
   byId("capture-title").textContent = PLACE_PROMPT;
 }
@@ -379,7 +380,11 @@ function granted(record) {
   }
   current.isGranted = true;
   current.isRaw = record.isRaw;
-  if (isCaptured()) beginPlacing(); // otherwise placed when the capture is announced
+  if (isCaptured()) {
+    beginPlacing();
+  } else { // placed when the capture is announced; a capture that never shows ends the run
+    limitWait(current, () => !isCaptured(), REFUSED_TEXT);
+  }
 }
 
 /** The request out was refused: a run waiting on it asks again without the option, or ends. */
@@ -440,7 +445,7 @@ function markPoint() {
 }
 
 function onPress() {
-  if (current && isCaptured()) current.wasPressed = true;
+  if (current && current.phase !== "waiting" && isCaptured()) current.wasPressed = true;
 }
 
 /** Ignores the end of a press that began before the capture. */

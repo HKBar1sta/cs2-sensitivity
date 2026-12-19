@@ -305,19 +305,26 @@ expect("Tab stays on the capture screen", press("Tab").defaultPrevented);
 press("Escape");
 expect("Esc leaves a capture that never comes", !isOpen() && !find("content").inert);
 expect("Esc leaves Start ready to try again", !find("start").disabled && document.activeElement === find("start"));
+fakeMouse.exits = 0;
 fakeMouse.setLock(find("capture"));
 await settle();
-expect("a capture that comes too late is given back", document.pointerLockElement === null);
+expect("a capture that comes too late is given back", document.pointerLockElement === null && fakeMouse.exits === 1);
 expect("a capture that comes too late starts no run", !isOpen() && !find("content").inert);
 find("start").click();
 await settle();
 expect("a run started while a request is out sends none of its own", requestCount() === 1 && isOpen());
-await settle(3000);
+await settle(2900);
+expect("a run waiting on an earlier run's request is still open after 2.9 s", isOpen() && phase() === "waiting");
+await settle(250);
 expect("a run waiting 3 s on an earlier run's request says the browser has not answered",
   !isOpen() && text("message").includes("has not answered"));
+find("start").click();
+await settle();
+expect("the request not answered in 3 s is still the one out: the next Start sends nothing", requestCount() === 1 && isOpen());
 fakeMouse.grant(0);
 await settle();
-expect("that request's grant, with no run open, is given back", document.pointerLockElement === null);
+expect("that request's late grant is the new run's capture", phase() === "placing" && document.pointerLockElement === find("capture"));
+await leave();
 fakeMouse.mode = "held";
 find("start").click();
 await settle();
@@ -349,7 +356,7 @@ fakeMouse.requests = [];
 find("start").click();
 await settle();
 fakeMouse.refuseByEventOnly();
-await settle(100);
+await settle(1200);
 expect("with the promise, an error event alone does not end the run", isOpen() && phase() === "waiting");
 fakeMouse.rejectOnly(0, "NotAllowedError");
 await settle();
@@ -412,9 +419,11 @@ await finishSlide(8080); // counted; the release is not announced yet
 find("start").click();
 await settle();
 expect("a Start before the last release is announced sends nothing yet", requestCount() === 1 && phase() === "waiting");
+fakeMouse.exits = 0;
 fakeMouse.setLock(find("capture"));
 await settle();
-expect("a capture nobody asked for is not taken for a grant", phase() === "waiting" && requestCount() === 1);
+expect("a capture nobody asked for is not taken for a grant, and is given back",
+  phase() === "waiting" && requestCount() === 1 && fakeMouse.exits >= 1);
 fakeMouse.delayUnlock = false;
 fakeMouse.setLock(null);
 await settle();
@@ -479,11 +488,95 @@ fakeMouse.delayUnlock = true;
 await finishSlide(8080);
 fakeMouse.requests = [];
 find("start").click();
-await settle(3100);
+await settle(2900);
+expect("a run waiting on a release is still open after 2.9 s", isOpen() && phase() === "waiting");
+await settle(250);
 expect("a release never announced ends the run waiting for it, with no request sent", wasRefused() && requestCount() === 0);
 fakeMouse.delayUnlock = false;
 fakeMouse.setLock(null);
 await settle();
+
+// With the promise, the capture's event alone does not place the run: its settlement decides.
+fakeMouse.mode = "held";
+fakeMouse.requests = [];
+find("start").click();
+await settle();
+fakeMouse.setLock(find("capture"));
+await settle();
+expect("with the promise, the capture's event before the settlement does not place the run", phase() === "waiting");
+fakeMouse.requests[0].resolve();
+await settle();
+expect("the settlement then places the run", phase() === "placing");
+await leave();
+
+// A raw request granted to the run that adopted it is counted as raw.
+find("clear").click();
+fakeMouse.requests = [];
+find("start").click();
+await settle();
+press("Escape");
+find("start").click();
+await settle();
+fakeMouse.grant(0);
+await settle();
+await finishSlide(8080);
+expect("a run measured on an earlier run's raw request is stored as raw",
+  find("runs").children.length === 1 && find("acceleration-warning").hidden && !text("message").includes("set aside"));
+find("clear").click();
+
+// A grant whose capture never shows, or is lost before it is used, ends the run.
+fakeMouse.requests = [];
+find("start").click();
+await settle();
+fakeMouse.requests[0].resolve();
+await settle(2500);
+expect("a granted run waits a while for its capture to show", isOpen() && phase() === "waiting");
+await settle(600);
+expect("a grant whose capture never shows ends the run after 3 s", wasRefused());
+
+// The promise settled first, the capture announced after it: the run places at the announcement,
+// even with a stale release notice between the two.
+fakeMouse.requests = [];
+find("start").click();
+await settle();
+fakeMouse.requests[0].resolve();
+await settle();
+expect("a grant settled before its capture shows waits for it", isOpen() && phase() === "waiting");
+document.dispatchEvent(new Event("pointerlockchange")); // a stale notice of an earlier release
+await settle();
+fakeMouse.setLock(find("capture"));
+await settle();
+expect("settled first, the run places when its capture is announced", phase() === "placing" && requestCount() === 1);
+await leave();
+
+// A grant settled with no run open, its capture shown but not yet announced, is given back.
+fakeMouse.requests = [];
+find("start").click();
+await settle();
+press("Escape");
+fakeMouse.lockedElement = find("capture");
+fakeMouse.exits = 0;
+fakeMouse.requests[0].resolve();
+await settle();
+expect("a grant settled after its run was cancelled is given back", fakeMouse.exits >= 1 && document.pointerLockElement === null);
+
+// A press under the last capture, still held while its release is announced, is not the new run's first click.
+fakeMouse.mode = "raw";
+fakeMouse.requests = [];
+find("start").click();
+await until(() => phase() === "placing");
+fakeMouse.delayUnlock = true;
+await finishSlide(8080);
+find("start").click();
+await settle();
+find("capture").dispatchEvent(new MouseEvent("mousedown"));
+fakeMouse.delayUnlock = false;
+fakeMouse.setLock(null);
+await until(() => phase() === "placing");
+find("capture").click();
+expect("a press from the last capture does not start the new run's slide",
+  isOpen() && phase() === "placing" && document.pointerLockElement === find("capture"));
+await leave();
 
 expect("nothing scrolls sideways", document.documentElement.scrollWidth <= innerWidth);
 const outside = performance.getEntriesByType("resource").filter((entry) => new URL(entry.name).origin !== location.origin);
